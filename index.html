@@ -475,6 +475,9 @@ button.item.food{width:100%;background:none;border-left:0;border-right:0;border-
 <script>
 /* ============ config ============ */
 const PEOPLE = ['Tom','Laura','Nathan','Evy'];
+/* meal tracking switched off (Tom, 4 Dec 2026): Stats and Meals tabs, the day's meals, meal reminders and eating
+   warnings are hidden. The Meals and Food diary tabs in the sheet are left as they are; set true to bring it all back. */
+let MEALS_ON = false;   // let, so the health tests can switch it back on
 const COLOR = {Tom:'var(--tom)',Laura:'var(--laura)',Nathan:'var(--nathan)',Evy:'var(--evy)'};
 const TINT = {Tom:'var(--tom-t)',Laura:'var(--laura-t)',Nathan:'var(--nathan-t)',Evy:'var(--evy-t)'};
 const GAS = !!(window.google && google.script && google.script.run);   // opened from the /exec link
@@ -927,7 +930,7 @@ function setNav(){
   if (n.dataset.mode !== MODE){ n.innerHTML = `<button class="nav-back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg><span class="nb-l">Back</span></button>` + NAV[MODE]; n.dataset.mode = MODE; }
   n.querySelector('.nav-back').classList.toggle('hidden', !BACK.length);
   const cur = MODE==='plans' ? pview : MODE==='health' ? (hview==='month' ? 'today' : hview) : view==='payments' ? 'spending' : view;
-  n.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on', b.dataset.view===cur); if (b.dataset.view==='parents') b.classList.toggle('hidden', !canP()); });
+  n.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on', b.dataset.view===cur); if (b.dataset.view==='parents') b.classList.toggle('hidden', !canP()); if (b.dataset.view==='stats' || b.dataset.view==='foods') b.classList.toggle('hidden', !MEALS_ON); });
 }
 function setMode(m){ if (m!==MODE){ navPush(); NOTE_APP = false; } MODE = m; try{ localStorage.setItem('ganymede-mode', m); }catch(e){}
   if (m==='money' && !D){ setNav(); $('#app').innerHTML = masterHTML()+'<div class="loading">Loading your pots…</div>'; return; }
@@ -2208,12 +2211,13 @@ function topFoods(filter, limit){
 
 /* ---- views ---- */
 function hRender(){
+  if (!MEALS_ON && ['stats','foods','month'].includes(hview)) hview = 'today';
   const titles = {today:'Health', month:'Our month', stats:'Health stats', body:'Weight & height', foods:'Meals we have had', hsettings:'Health settings'};
   const synced = H ? new Date(H.syncedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : '';
   setNav();
   const head = masterHTML(setBtn("hgo('hsettings')"), synced) + `<h1 class="sr">${titles[hview]}</h1>
       ${DEMO?'<div class="demo">Preview mode – changes are not saved.</div>':''}`;
-  if (!H){ $('#app').innerHTML = head + '<div class="loading">Loading meals…</div>'; hLoad(); return; }
+  if (!H){ $('#app').innerHTML = head + '<div class="loading">Loading…</div>'; hLoad(); return; }
   const y = placeY('h:'+hview);
   if (!paint('h:'+hview, head, ({today:hToday, month:hMonth, stats:hStats, body:hBody, foods:hFoods, hsettings:hSettings}[hview])(), synced)) return;
   window.scrollTo(0,y);
@@ -2241,14 +2245,14 @@ function hToday(){
   const day = H.meals.filter(e=>e.date===HD), veg = day.reduce((a,e)=>a+(e.veg||0),0);
   return `${setupCard()}
   <div class="daybar"><button class="icon-btn" onclick="HD=addDays(HD,-1);render()" aria-label="Day before">‹</button>
-    <button class="daybar-mid" onclick="HM=HD.slice(0,7);hgo('month')" aria-label="Open the month"><b>${dayLabel}</b><span>${dateY(HD)}</span><span class="month-chip">&#x1F4C5; See the month</span></button>
+    <button class="daybar-mid" ${MEALS_ON?`onclick="HM=HD.slice(0,7);hgo('month')" aria-label="Open the month"`:''}><b>${dayLabel}</b><span>${dateY(HD)}</span>${MEALS_ON?'<span class="month-chip">&#x1F4C5; See the month</span>':''}</button>
     <button class="icon-btn" onclick="HD=addDays(HD,1);render()" ${isToday?'disabled':''} aria-label="Day after">›</button></div>
   ${ironCard(HD)}
-  ${isToday?eatingWatch():''}
+  ${MEALS_ON?`${isToday?eatingWatch():''}
   <h2>${isToday?"Today's":dayLabel+"'s"} meals</h2>
   ${slotGrid(day)}
   ${dayNoteHTML()}
-  ${day.length?`<div class="hint" style="margin-top:10px">${veg} fruit &amp; veg portion${veg===1?'':'s'} between them</div>`:''}
+  ${day.length?`<div class="hint" style="margin-top:10px">${veg} fruit &amp; veg portion${veg===1?'':'s'} between them</div>`:''}`:''}
   ${weighDue()}
 `;
 }
@@ -2334,6 +2338,7 @@ async function copyEatingSummary(n, from, to){
 }
 /* a gentle heads-up when meals are being left or skipped, with the foods they do eat */
 function eatingWatch(){
+  if (!MEALS_ON) return '';
   const t = today(), from = addDays(t, -2);
   return EATERS.map(n=>{ const s = eatingStats(n, from, t), missed = s.skipped.length + s.band.none, a = ageYears(n), low = a != null && a < 18 && s.lowDays >= 2;
     if (!(missed >= 3 || low)) return '';
@@ -2917,7 +2922,7 @@ function hSettings(){
       <div class="two"><div><label class="f">Sex</label><select class="inp hs-sex"><option value="">–</option><option value="F" ${p.sex==='F'?'selected':''}>Female</option><option value="M" ${p.sex==='M'?'selected':''}>Male</option></select></div>
         <div><label class="f">Date of birth</label><input class="inp hs-dob" type="date" value="${esc(p.dob||'')}"></div></div>
       ${age==null||age>=18?`<label class="f">Goal weight in kg (optional)</label><input class="inp hs-goal" inputmode="decimal" value="${p.goal||''}" placeholder="${(()=>{ const b = bmiInfo(n); return b&&b.hi ? 'Healthy range '+Math.round(b.lo)+' to '+Math.round(b.hi) : 'e.g. 75'; })()}">`:''}
-      ${EATERS.includes(n)?'':'<div class="hint">Weight and height only. Food is tracked for '+EATERS.join(' and ')+'.</div>'}</div>`; }).join('')}
+      ${EATERS.includes(n)||!MEALS_ON?'':'<div class="hint">Weight and height only. Food is tracked for '+EATERS.join(' and ')+'.</div>'}</div>`; }).join('')}
   <div class="page-save"><button class="primary" onclick="saveHSettings()">Save</button></div>
   <div class="hint">Children's portions follow the UK averages for their age; for anything medical, the GP or health visitor knows best.</div>`;
 }
@@ -3507,7 +3512,7 @@ function pUp(){
 /* a meal counts as missing from this hour of the day */
 const MEAL_DUE = [['Breakfast', 10], ['Lunch', 14], ['Dinner', 19]];
 function mealsToAdd(){
-  if (!H) return [];
+  if (!H || !MEALS_ON) return [];
   const t = today(), hr = new Date().getHours(), out = [];
   MEAL_DUE.forEach(([sl, h])=>{ if (hr >= h) EATERS.forEach(n=>{ if (!H.meals.some(e=>e.date===t && e.person===n && e.meal===sl)) out.push([n, sl]); }); });
   return out;
