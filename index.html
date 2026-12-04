@@ -2234,12 +2234,12 @@ function setupCard(){
     <span class="hint" style="margin:0">Sex and date of birth for ${esc(miss.join(', '))}. It sets the children's growth centiles.</span>
     <button class="primary" onclick="hgo('hsettings')">Set up</button></div>`;
 }
-function weighDue(){
+function weighDue(noBtn){   // noBtn: the Health page has its own Add button right below
   const due = PEOPLE.filter(n=>{ const b = H.body.filter(x=>x.person===n).pop(); return !b || daysBetween(b.date, today()) > 31; });
   if (!due.length) return '';
   return `<div class="due" style="--due:var(--nathan)"><b>Time for the monthly weigh-in</b>
     <span class="hint" style="margin:0">${esc(due.join(', '))} ${due.length>1?'have':'has'} no weight or height from the last month.</span>
-    <button class="primary" style="--c:var(--nathan)" onclick="openBody('${due[0]}')">Add weights &amp; heights</button></div>`;
+    ${noBtn?'':`<button class="primary" style="--c:var(--nathan)" onclick="openBody('${due[0]}')">Add weights &amp; heights</button>`}</div>`;
 }
 function hToday(){
   const isToday = HD===today(), dayLabel = isToday ? 'Today' : HD===addDays(today(),-1) ? 'Yesterday' : dOf(HD).toLocaleDateString('en-GB',{weekday:'long'});
@@ -2805,7 +2805,7 @@ function statsOne(n, from, to){
 /* ---- weight and height ---- */
 function hBody(){
   const p = BW, list = H.body.filter(b=>b.person===p).slice().reverse();
-  return `${MEALS_ON?'':setupCard()}${weighDue()}
+  return `${MEALS_ON?'':setupCard()}${weighDue(true)}
   <button class="primary" style="margin-top:0" onclick="openBody('${p}')">+ Add weights &amp; heights</button>
   <div class="grid" style="margin-top:14px">${PEOPLE.map(n=>{ const w = latestBody(n,'kg'), h = latestBody(n,'cm'), bi = bmiInfo(n);
     return `<button class="pot ${BW===n?'sel':''}" style="--c:${COLOR[n]}" onclick="BW='${n}';render()">
