@@ -930,7 +930,8 @@ function setNav(){
   if (n.dataset.mode !== MODE){ n.innerHTML = `<button class="nav-back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg><span class="nb-l">Back</span></button>` + NAV[MODE]; n.dataset.mode = MODE; }
   n.querySelector('.nav-back').classList.toggle('hidden', !BACK.length);
   const cur = MODE==='plans' ? pview : MODE==='health' ? (hview==='month' ? 'today' : hview) : view==='payments' ? 'spending' : view;
-  n.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on', b.dataset.view===cur); if (b.dataset.view==='parents') b.classList.toggle('hidden', !canP()); if (b.dataset.view==='stats' || b.dataset.view==='foods') b.classList.toggle('hidden', !MEALS_ON); });
+  n.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on', b.dataset.view===cur); if (b.dataset.view==='parents') b.classList.toggle('hidden', !canP()); if (['today','stats','foods'].includes(b.dataset.view)) b.classList.toggle('hidden', !MEALS_ON); });
+  document.querySelector('nav').classList.toggle('hidden', MODE==='health' && !MEALS_ON && hview==='body');   // one page, no tabs (4 Dec 2026); Settings keeps Back and Body
 }
 function setMode(m){ if (m!==MODE){ navPush(); NOTE_APP = false; } MODE = m; try{ localStorage.setItem('ganymede-mode', m); }catch(e){}
   if (m==='money' && !D){ setNav(); $('#app').innerHTML = masterHTML()+'<div class="loading">Loading your pots…</div>'; return; }
@@ -2211,8 +2212,8 @@ function topFoods(filter, limit){
 
 /* ---- views ---- */
 function hRender(){
-  if (!MEALS_ON && ['stats','foods','month'].includes(hview)) hview = 'today';
-  const titles = {today:'Health', month:'Our month', stats:'Health stats', body:'Weight & height', foods:'Meals we have had', hsettings:'Health settings'};
+  if (!MEALS_ON && hview!=='hsettings') hview = 'body';   // meals off: Health is the one weight-and-height page
+  const titles = {today:'Health', month:'Our month', stats:'Health stats', body:MEALS_ON?'Weight & height':'Health', foods:'Meals we have had', hsettings:'Health settings'};
   const synced = H ? new Date(H.syncedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : '';
   setNav();
   const head = masterHTML(setBtn("hgo('hsettings')"), synced) + `<h1 class="sr">${titles[hview]}</h1>
@@ -2804,7 +2805,7 @@ function statsOne(n, from, to){
 /* ---- weight and height ---- */
 function hBody(){
   const p = BW, list = H.body.filter(b=>b.person===p).slice().reverse();
-  return `${weighDue()}
+  return `${MEALS_ON?'':setupCard()}${weighDue()}
   <button class="primary" style="margin-top:0" onclick="openBody('${p}')">+ Add weights &amp; heights</button>
   <div class="grid" style="margin-top:14px">${PEOPLE.map(n=>{ const w = latestBody(n,'kg'), h = latestBody(n,'cm'), bi = bmiInfo(n);
     return `<button class="pot ${BW===n?'sel':''}" style="--c:${COLOR[n]}" onclick="BW='${n}';render()">
